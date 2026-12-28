@@ -1,0 +1,81 @@
+name: Setup vDB-like MariaDB
+description: Start a MariaDB 10.11 / 11.4 / 11.8 container configured like HiTechCloud vDB MariaDB (TLS-only, utf8mb4, strict sql_mode) and output a DSN.
+author: HiTechCloud
+branding:
+  icon: database
+  color: blue
+
+inputs:
+  version:
+    description: "MariaDB version: 10.11, 11.4 or 11.8"
+    default: "11.4"
+  database:
+    description: Database to create
+    default: app
+  user:
+    description: Application user (created with REQUIRE SSL and privileges on the database only)
+    default: app
+  password:
+    description: Password for the application user. Empty = random, masked in logs.
+    default: ""
+  port:
+    description: Host port (bound to 127.0.0.1)
+    default: "3306"
+  tls:
+    description: "true = TLS required for TCP clients (like vDB). false = plain connections allowed."
+    default: "true"
+  max-connections:
+    description: max_connections of the server
+    default: "200"
+  extra-config:
+    description: Extra [mariadb] server options, one per line (e.g. "lower_case_table_names=1")
+    default: ""
+  wait-timeout:
+    description: Seconds to wait for the server to become healthy
+    default: "180"
+
+outputs:
+  dsn:
+    description: "mariadb://user:password@127.0.0.1:port/database?ssl-ca=... (ssl-ca omitted when tls=false)"
+    value: ${{ steps.setup.outputs.dsn }}
+  host:
+    description: Always 127.0.0.1
+    value: ${{ steps.setup.outputs.host }}
+  port:
+    description: Host port
+    value: ${{ steps.setup.outputs.port }}
+  database:
+    description: Database name
+    value: ${{ steps.setup.outputs.database }}
+  user:
+    description: Application user
+    value: ${{ steps.setup.outputs.user }}
+  password:
+    description: Application password (masked)
+    value: ${{ steps.setup.outputs.password }}
+  ca-file:
+    description: Path of the CA certificate that signed the server certificate (empty when tls=false)
+    value: ${{ steps.setup.outputs.ca-file }}
+  container:
+    description: Docker container name
+    value: ${{ steps.setup.outputs.container }}
+  server-version:
+    description: Full server version, e.g. 11.4.9-MariaDB-ubu2404
+    value: ${{ steps.setup.outputs.server-version }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        VDB_VERSION: ${{ inputs.version }}
+        VDB_DATABASE: ${{ inputs.database }}
+        VDB_USER: ${{ inputs.user }}
+        VDB_PASSWORD: ${{ inputs.password }}
+        VDB_PORT: ${{ inputs.port }}
+        VDB_TLS: ${{ inputs.tls }}
+        VDB_MAX_CONNECTIONS: ${{ inputs.max-connections }}
+        VDB_EXTRA_CONFIG: ${{ inputs.extra-config }}
+        VDB_WAIT_TIMEOUT: ${{ inputs.wait-timeout }}
+      run: "${GITHUB_ACTION_PATH}/setup.sh"

@@ -1,0 +1,110 @@
+# Reusable workflow: run your test command against every MariaDB version offered by
+# vDB MariaDB (10.11, 11.4, 11.8), each started with setup-vdb-mariadb.
+#
+#   jobs:
+#     mariadb-compat:
+#       uses: hitechcloudvn/vdb-mariadb-ci-actions/.github/workflows/compat-matrix.yml@v0.1.0
+#       with:
+#         test-command: pytest -m db
+#         python-version: "3.12"
+#         setup-command: pip install -e ".[test]"
+name: vDB MariaDB compatibility matrix
+
+on:
+  workflow_call:
+    inputs:
+      test-command:
+        description: Command run once per version. Connection details are in VDB_* env vars.
+        type: string
+        required: true
+      setup-command:
+        description: Command run before the tests (install dependencies, migrations...)
+        type: string
+        default: ""
+      versions:
+        description: JSON list of MariaDB versions
+        type: string
+        default: '["10.11", "11.4", "11.8"]'
+      tls:
+        description: Require TLS like vDB
+        type: boolean
+        default: true
+      python-version:
+        description: Set up this Python version first (empty = skip)
+        type: string
+        default: ""
+      node-version:
+        description: Set up this Node.js version first (empty = skip)
+        type: string
+        default: ""
+      working-directory:
+        type: string
+        default: "."
+      runs-on:
+        type: string
+        default: ubuntu-latest
+      timeout-minutes:
+        type: number
+        default: 30
+      actions-ref:
+        description: Ref of hitechcloudvn/vdb-mariadb-ci-actions providing setup-vdb-mariadb (keep it equal to the ref you call this workflow with)
+        type: string
+        default: v0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: MariaDB ${{ matrix.version }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(inputs.versions) }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch setup-vdb-mariadb (${{ inputs.actions-ref }})
+        uses: actions/checkout@v4
+        with:
+          repository: hitechcloudvn/vdb-mariadb-ci-actions
+          ref: ${{ inputs.actions-ref }}
+          path: .vdb-mariadb-ci-actions
+          persist-credentials: false
+      - if: inputs.python-version != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - id: db
+        uses: ./.vdb-mariadb-ci-actions/setup-vdb-mariadb
+        with:
+          version: ${{ matrix.version }}
+          tls: ${{ inputs.tls }}
+      - name: Setup
+        if: inputs.setup-command != ''
+        env:
+          SETUP_COMMAND: ${{ inputs.setup-command }}
+        run: bash -euo pipefail -c "$SETUP_COMMAND"
+      - name: Test
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+          VDB_MARIADB_VERSION: ${{ matrix.version }}
+          VDB_DSN: ${{ steps.db.outputs.dsn }}
+          VDB_HOST: ${{ steps.db.outputs.host }}
+          VDB_PORT: ${{ steps.db.outputs.port }}
+          VDB_DATABASE: ${{ steps.db.outputs.database }}
+          VDB_USER: ${{ steps.db.outputs.user }}
+          VDB_PASSWORD: ${{ steps.db.outputs.password }}
+          VDB_SSL_CA: ${{ steps.db.outputs.ca-file }}
+        run: bash -euo pipefail -c "$TEST_COMMAND"
+      - name: Server log on failure
+        if: failure() && steps.db.outputs.container != ''
+        run: docker logs "${{ steps.db.outputs.container }}"

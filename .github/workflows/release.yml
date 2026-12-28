@@ -1,0 +1,26 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check compat-matrix default actions-ref matches the tag
+        run: |
+          ref="$(awk '/^      actions-ref:/ {f=1} f && /default:/ {print $2; exit}' .github/workflows/compat-matrix.yml)"
+          [ "$ref" = "$GITHUB_REF_NAME" ] || { echo "::error::actions-ref default is '$ref', expected $GITHUB_REF_NAME"; exit 1; }
+      - name: Release notes from CHANGELOG
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag

@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: actionlint
+        run: |
+          curl -sSfL -o al.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  al.tgz" | sha256sum -c -
+          tar -xzf al.tgz actionlint
+          ./actionlint -color
+      - run: shellcheck setup-vdb-mariadb/setup.sh
+      - name: invalid inputs are rejected
+        run: |
+          set +e
+          VDB_VERSION=10.6 setup-vdb-mariadb/setup.sh; test $? -eq 1 || exit 1
+          VDB_TLS=yes setup-vdb-mariadb/setup.sh; test $? -eq 1 || exit 1
+          VDB_DATABASE='x;drop' setup-vdb-mariadb/setup.sh; test $? -eq 1 || exit 1
+          VDB_PASSWORD="it's" setup-vdb-mariadb/setup.sh; test $? -eq 1 || exit 1
+          echo "all rejected"
+
+  action-selftest:
+    name: action (${{ matrix.version }}, tls=${{ matrix.tls }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["10.11", "11.4", "11.8"]
+        tls: [true]
+        include:
+          - { version: "11.4", tls: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pymysql
+      - id: db
+        uses: ./setup-vdb-mariadb
+        with:
+          version: ${{ matrix.version }}
+          tls: ${{ matrix.tls }}
+          port: "3307"
+      - name: Check server, DSN and TLS
+        env:
+          EXPECT_VERSION: ${{ matrix.version }}
+          EXPECT_TLS: ${{ matrix.tls }}
+          VDB_DSN: ${{ steps.db.outputs.dsn }}
+          VDB_HOST: ${{ steps.db.outputs.host }}
+          VDB_PORT: ${{ steps.db.outputs.port }}
+          VDB_DATABASE: ${{ steps.db.outputs.database }}
+          VDB_USER: ${{ steps.db.outputs.user }}
+          VDB_PASSWORD: ${{ steps.db.outputs.password }}
+          VDB_SSL_CA: ${{ steps.db.outputs.ca-file }}
+        run: python tests/check_server.py
+      - name: Second instance in the same job
+        id: db2
+        uses: ./setup-vdb-mariadb
+        with:
+          version: ${{ matrix.version }}
+          tls: ${{ matrix.tls }}
+          port: "3308"
+          database: other
+          user: other_user
+          password: fixed-password-for-test
+      - name: Check second instance
+        env:
+          EXPECT_VERSION: ${{ matrix.version }}
+          EXPECT_TLS: ${{ matrix.tls }}
+          VDB_DSN: ${{ steps.db2.outputs.dsn }}
+          VDB_HOST: ${{ steps.db2.outputs.host }}
+          VDB_PORT: ${{ steps.db2.outputs.port }}
+          VDB_DATABASE: ${{ steps.db2.outputs.database }}
+          VDB_USER: ${{ steps.db2.outputs.user }}
+          VDB_PASSWORD: ${{ steps.db2.outputs.password }}
+          VDB_SSL_CA: ${{ steps.db2.outputs.ca-file }}
+        run: |
+          test "$VDB_DATABASE" = other && test "$VDB_USER" = other_user
+          python tests/check_server.py
+
+  compat-selftest:
+    uses: ./.github/workflows/compat-matrix.yml
+    with:
+      actions-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      python-version: "3.12"
+      setup-command: pip install pymysql
+      test-command: EXPECT_VERSION="$VDB_MARIADB_VERSION" EXPECT_TLS=true python tests/check_server.py
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+      - run: ./gitleaks git --no-banner --redact -v .
+
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Forbidden strings
+        run: |
+          if git grep -nIiE 'REDACTED' -- ':!.github/workflows/ci.yml'; then
+            echo "::error::forbidden string found"; exit 1
+          fi
