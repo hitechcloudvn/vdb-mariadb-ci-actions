@@ -33,6 +33,8 @@ def main() -> int:
             password=dsn.password,
             database=dsn.path.lstrip("/"),
             ssl=ssl,
+            # PyMySQL >= 1.2 tries TLS by default ("preferred"); disable it for the plain test.
+            ssl_disabled=ssl is None,
             connect_timeout=10,
         )
 
