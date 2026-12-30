@@ -1,20 +1,28 @@
-> [English](README.md) | **Tiếng Việt**
+<p align="center"><img src="docs/presentation/images/banner-vi.png" alt="GitHub Actions kiểm thử với vDB MariaDB: Bật MariaDB chỉ nhận TLS trong job CI, hoặc chạy test trên cả ba phiên bản vDB"></p>
 
-# vdb-mariadb-ci-actions
+# GitHub Actions kiểm thử với vDB MariaDB
 
-[![CI](https://github.com/hitechcloudvn/vdb-mariadb-ci-actions/actions/workflows/ci.yml/badge.svg)](https://github.com/hitechcloudvn/vdb-mariadb-ci-actions/actions/workflows/ci.yml)
+[English](README.md) · **Tiếng Việt**
 
-> Dự án độc lập của HiTechCloud. Không phải sản phẩm chính thức của, và không được MariaDB
-> Foundation hay MariaDB plc bảo trợ. MariaDB là nhãn hiệu của MariaDB plc / MariaDB Foundation.
+Một composite action và một reusable workflow cho đội ngũ có ứng dụng chạy trên HiTechCloud vDB MariaDB. Action khởi động MariaDB 10.11, 11.4 hoặc 11.8 trong Docker với cấu hình gần giống dịch vụ; workflow lặp lại lệnh test của bạn cho từng phiên bản. Mọi thứ chạy trên runner của GitHub: không cần thông tin đăng nhập, không kết nối tới HiTechCloud.
 
-GitHub Actions để kiểm thử ứng dụng trong CI với MariaDB cấu hình giống HiTechCloud vDB
-MariaDB. vDB MariaDB cung cấp 11.8 LTS, 11.4 LTS và 10.11 LTS; MariaDB Vector cần 11.8.
+> Dự án độc lập của HiTechCloud. Không phải sản phẩm chính thức của, và không được MariaDB Foundation hay MariaDB plc bảo trợ. MariaDB là nhãn hiệu của MariaDB plc / MariaDB Foundation.
 
-* **`setup-vdb-mariadb`** — composite action: chạy MariaDB 10.11 / 11.4 / 11.8 trong Docker
+**Showcase**: [tính năng, luồng xử lý, thành phần](docs/presentation/SHOWCASE.vi.md) · **Bài giới thiệu**: [PowerPoint](docs/presentation/vdb-mariadb-ci-actions-vi.pptx), [PDF](docs/presentation/vdb-mariadb-ci-actions-vi.pdf)
+
+<p align="center"><img src="docs/presentation/images/features-vi.png" alt="Action chuẩn bị sẵn những gì: Ba phiên bản MariaDB; TLS cho từng lượt; Ma trận phiên bản; Có sẵn DSN; Mật khẩu được che; Cấu hình thêm"></p>
+
+## Cách hoạt động
+
+<p align="center"><img src="docs/presentation/images/flow-vi.png" alt="Job bắt đầu → Tạo chứng chỉ → Bật máy chủ → Trả kết quả → Chạy test"></p>
+
+## Có gì trong kho này
+
+* **`setup-vdb-mariadb`**: composite action: chạy MariaDB 10.11 / 11.4 / 11.8 trong Docker
   với CA và chứng chỉ máy chủ tạo riêng cho mỗi lượt chạy, bắt buộc TLS
   (`require_secure_transport=ON`), `utf8mb4` + `utf8mb4_uca1400_ai_ci`, `sql_mode` nghiêm
   ngặt, user ứng dụng có `REQUIRE SSL`; trả về một DSN.
-* **`compat-matrix.yml`** — reusable workflow: chạy lệnh test của bạn một lần cho mỗi phiên
+* **`compat-matrix.yml`**: reusable workflow: chạy lệnh test của bạn một lần cho mỗi phiên
   bản (mặc định `["10.11", "11.4", "11.8"]`).
 
 Hãy ghim theo tag phát hành (`@v0.1.0`) hoặc SHA commit. Không cần thông tin đăng nhập: mọi
@@ -57,7 +65,7 @@ jobs:
 | `container`, `server-version` | `vdb-mariadb-3306`, `11.4.x-MariaDB-…` |
 
 Với driver không đọc `ssl-ca` từ URL, hãy truyền đường dẫn CA riêng (`ca-file`). Xác minh
-chứng chỉ trong cấu hình test giống như trên production — vDB bắt buộc TLS.
+chứng chỉ trong cấu hình test giống như trên production: vDB bắt buộc TLS.
 
 ## compat-matrix.yml
 
@@ -84,6 +92,14 @@ HA, không sao lưu, phần cứng khác, CA tự ký thay cho CA của dịch v
 `app` có toàn quyền trên cơ sở dữ liệu của nó. Kiểm tra giá trị biến thực tế trên dịch vụ
 của bạn bằng `SHOW VARIABLES` và truyền qua `extra-config` nếu test phụ thuộc vào chúng.
 
+## CI
+
+[![CI](https://github.com/hitechcloudvn/vdb-mariadb-ci-actions/actions/workflows/ci.yml/badge.svg)](https://github.com/hitechcloudvn/vdb-mariadb-ci-actions/actions/workflows/ci.yml)
+
 ## Giấy phép
 
-Apache-2.0 — xem [LICENSE](LICENSE).
+Apache-2.0, xem [LICENSE](LICENSE).
+
+## Tài liệu dự án
+
+[Giấy phép](LICENSE) · [Thông báo pháp lý](NOTICE) · [Chính sách bảo mật](SECURITY.md) · [Đóng góp](CONTRIBUTING.md) · [Quy tắc ứng xử](CODE_OF_CONDUCT.md) · [Hỗ trợ](SUPPORT.md) · [Nhật ký thay đổi](CHANGELOG.md)
